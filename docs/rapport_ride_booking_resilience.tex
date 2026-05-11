@@ -1,0 +1,462 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{setspace}
+
+\geometry{margin=1.9cm}
+\setstretch{1.0}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.18em}
+\setlength{\headheight}{14pt}
+
+\definecolor{codebg}{RGB}{248,248,248}
+\definecolor{codeborder}{RGB}{220,220,220}
+\definecolor{coderule}{RGB}{180,180,180}
+\definecolor{codekw}{RGB}{0,92,175}
+\definecolor{codecom}{RGB}{93,108,121}
+\definecolor{codestr}{RGB}{170,60,50}
+\definecolor{archblue}{RGB}{228,238,248}
+\definecolor{archgreen}{RGB}{230,245,236}
+\definecolor{archgray}{RGB}{244,244,244}
+\definecolor{archline}{RGB}{70,90,110}
+\definecolor{stateclosed}{RGB}{223,242,228}
+\definecolor{stateopen}{RGB}{249,224,224}
+\definecolor{statehalf}{RGB}{255,244,214}
+
+\lstdefinestyle{academicode}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecom}\itshape,
+  stringstyle=\color{codestr},
+  frame=single,
+  rulecolor=\color{coderule},
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=2,
+  columns=fullflexible,
+  aboveskip=0.5em,
+  belowskip=0.5em
+}
+
+\lstset{style=academicode}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Compte Rendu TP -- Ride Booking Resilience}
+\rhead{Ghassen Latrach}
+\cfoot{\thepage}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.6em}{}
+\titlespacing*{\section}{0pt}{0.8em}{0.35em}
+\titlespacing*{\subsection}{0pt}{0.6em}{0.25em}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    {\Large \textbf{Compte Rendu TP}}\\[0.4cm]
+    {\LARGE \textbf{Projet de Résilience Microservices}}\\[0.25cm]
+    {\large Ride Booking avec Spring Boot et Resilience4j}\\[0.9cm]
+
+    \begin{tabular}{>{\bfseries}p{4.4cm}p{9.6cm}}
+        Étudiant & Ghassen Latrach \\
+        Classe & INGA2 Groupe 4 \\
+        Date & 11 mai 2026 \\
+        Dépôt GitHub & À compléter ultérieurement \\
+    \end{tabular}
+
+    \vfill
+
+    {\large Institut / Formation : INGA2}\\
+    {\large Module : Architecture logicielle et résilience des microservices}
+\end{titlepage}
+\pagenumbering{arabic}
+
+\section{Introduction et architecture système}
+
+\subsection{Objectif du projet}
+
+L'objectif de ce projet est de démontrer, dans un contexte académique, l'apport de deux patterns de résilience majeurs au sein d'une architecture microservices : \textit{Circuit Breaker} et \textit{Bulkhead}. Le domaine fonctionnel retenu est celui de la réservation de trajets (\textit{Ride Booking}), dans lequel un service principal dépend d'un service externe de mise en relation avec un chauffeur.
+
+L'enjeu pédagogique consiste à illustrer trois comportements distincts :
+\begin{itemize}[leftmargin=1.2cm]
+    \item la protection contre les pannes répétées d'un service distant ;
+    \item l'isolation de capacité afin d'éviter la saturation d'une ressource partagée ;
+    \item l'observabilité du système grâce à des points de supervision dédiés.
+\end{itemize}
+
+\subsection{Présentation des deux services}
+
+L'application est composée de deux services Spring Boot indépendants :
+
+\begin{longtable}{p{3.3cm}p{2.1cm}p{9cm}}
+\toprule
+\textbf{Service} & \textbf{Port} & \textbf{Rôle} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Service} & \textbf{Port} & \textbf{Rôle} \\
+\midrule
+\endhead
+Booking Service & 8082 & Service principal exposant l'API \texttt{POST /api/rides/book}. Il orchestre la réservation, appelle le service de matching via OpenFeign, applique les patterns de résilience et expose des endpoints d'observabilité. \\
+Mock Driver Service & 8081 & Service simulant un fournisseur externe de mise en relation chauffeur/client. Il permet de piloter des modes de panne, de lenteur et introduit un taux d'échec intermittent en fonctionnement normal. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Schéma d'architecture}
+
+La Figure 1 présente la vue logique du système.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Latex[length=2.5mm]},
+  service/.style={draw=archline, thick, rounded corners=3pt, align=left, inner sep=8pt, minimum width=8.6cm},
+  endpoint/.style={draw=archline!60, rounded corners=2pt, fill=white, align=left, inner sep=4pt, text width=5.8cm},
+  flow/.style={-Latex, thick, draw=archline}
+]
+\node[draw=archline, rounded corners=4pt, fill=archgray, minimum width=4.8cm, minimum height=0.95cm] (client)
+{\textbf{Client / Script de test}};
+
+\node[service, fill=archblue, below=1.1cm of client] (booking) {%
+\textbf{Booking Service} \hfill \textbf{Port 8082}\\
+Service principal de réservation\\[0.1cm]
+\footnotesize API métier : \texttt{/api/rides/book}\\
+\footnotesize Observabilité : \texttt{/api/rides/resilience/*}
+};
+
+\node[draw=archline!70, rounded corners=3pt, fill=white, below=0.85cm of booking, minimum width=5.4cm, minimum height=0.9cm, align=center] (resilience)
+{\textbf{OpenFeign + Resilience4j}\\
+\footnotesize Circuit Breaker + Bulkhead};
+
+\node[service, fill=archgreen, below=0.9cm of resilience] (driver) {%
+\textbf{Mock Driver Service} \hfill \textbf{Port 8081}\\
+Service externe simulé de mise en relation chauffeur\\[0.1cm]
+\footnotesize \texttt{/mock/driver/match}\\
+\footnotesize \texttt{/mock/driver/control/failure}\\
+\footnotesize \texttt{/mock/driver/control/slow}\\
+\footnotesize \texttt{/mock/driver/control/reset}
+};
+
+\draw[flow] (client) -- (booking);
+\draw[flow] (booking) -- (resilience);
+\draw[flow] (resilience) -- (driver);
+\end{tikzpicture}
+\caption{Architecture logique du projet Ride Booking}
+\end{figure}
+
+\section{Mécanismes de résilience}
+
+\subsection{Pattern Bulkhead}
+
+Le pattern \textit{Bulkhead} consiste à compartimenter les ressources critiques du système afin qu'une surcharge locale n'entraîne pas une dégradation globale. Dans ce projet, il est appliqué sous forme de \textit{semaphore bulkhead} sur l'opération de réservation : seules cinq requêtes simultanées peuvent accéder au chemin critique de matching chauffeur.
+
+La configuration retenue est la suivante :
+\begin{itemize}[leftmargin=1.2cm]
+    \item \texttt{maxConcurrentCalls = 5}
+    \item \texttt{maxWaitDuration = 500ms}
+\end{itemize}
+
+Lorsqu'aucun slot n'est disponible, le service retourne le statut métier \texttt{CAPACITY\_EXCEEDED}. Ce comportement matérialise l'isolation de charge : le service reste vivant mais refuse temporairement l'accès à la ressource protégée.
+
+\textbf{Extrait de configuration YAML}
+\begin{lstlisting}[language={}]
+resilience4j:
+  bulkhead:
+    instances:
+      driverServiceBulkhead:
+        maxConcurrentCalls: 5
+        maxWaitDuration: 500ms
+\end{lstlisting}
+
+\textbf{Extrait de code Java : annotation et fallback}
+\begin{lstlisting}[language=Java]
+@Bulkhead(
+    name = "driverServiceBulkhead",
+    type = Bulkhead.Type.SEMAPHORE,
+    fallbackMethod = "bookRideBulkheadFallback"
+)
+public RideBookingResponse bookRide(RideBookingRequest request) {
+    return driverMatchingGateway.bookRideThroughDriverService(request);
+}
+
+public RideBookingResponse bookRideBulkheadFallback(
+        RideBookingRequest request,
+        BulkheadFullException exception
+) {
+    return new RideBookingResponse(
+            UUID.randomUUID().toString(),
+            BookingStatus.CAPACITY_EXCEEDED,
+            "Driver matching capacity exceeded: "
+                    + exception.getClass().getSimpleName(),
+            request.riderName(),
+            request.pickupLocation(),
+            request.dropoffLocation(),
+            null,
+            null
+    );
+}
+\end{lstlisting}
+
+\subsection{Pattern Circuit Breaker}
+
+Le pattern \textit{Circuit Breaker} protège le service appelant contre les échecs répétés d'une dépendance distante. Tant que le taux d'échec reste acceptable, les appels passent normalement. Lorsque le seuil configuré est dépassé, le circuit s'ouvre et les appels suivants sont bloqués immédiatement, sans solliciter le service distant.
+
+Dans ce projet, le Circuit Breaker entoure l'appel OpenFeign vers le \textit{Mock Driver Service}. Trois états sont considérés :
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Latex[length=2.5mm]},
+  state/.style={draw=archline, thick, rounded corners=4pt, minimum width=3.2cm, minimum height=1.1cm, align=center},
+  transition/.style={-Latex, thick, draw=archline}
+]
+\node[state, fill=stateclosed] (closed) {\textbf{CLOSED}\\\footnotesize Appels autorisés};
+\node[state, fill=stateopen, right=4.3cm of closed] (open) {\textbf{OPEN}\\\footnotesize Rejet immédiat des appels};
+\node[state, fill=statehalf, below=2.0cm of open] (half) {\textbf{HALF-OPEN}\\\footnotesize 3 appels de sonde autorisés};
+
+\draw[transition] (closed) -- node[above, align=center, font=\footnotesize] {Taux d'échec\\$\geq 50\%$} (open);
+\draw[transition] (open) -- node[right, font=\footnotesize] {Attente 15 s} (half);
+\draw[transition] (half.west) |- node[left, align=center, font=\footnotesize, xshift=-0.15cm] {3 succès\\consécutifs} (closed.south);
+\draw[transition] (half.east) to[out=0, in=-90] node[right, align=center, font=\footnotesize] {1 échec pendant\\la phase de test} (open.south);
+\end{tikzpicture}
+\caption{Cycle d'états du Circuit Breaker}
+\end{figure}
+
+La configuration choisie est adaptée à une démonstration pédagogique : fenêtre glissante courte, seuil de panne à 50\%, attente de 15 secondes avant les appels de sonde, et trois appels autorisés en état \textit{HALF\_OPEN}.
+
+\textbf{Extrait de configuration YAML}
+\begin{lstlisting}[language={}]
+resilience4j:
+  circuitbreaker:
+    instances:
+      driverService:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+\end{lstlisting}
+
+\textbf{Extrait de code Java : annotation et fallback}
+\begin{lstlisting}[language=Java]
+@CircuitBreaker(
+    name = "driverService",
+    fallbackMethod = "bookRideCircuitBreakerFallback"
+)
+public RideBookingResponse bookRideThroughDriverService(
+        RideBookingRequest request
+) {
+    DriverMatchResponse driverMatch = driverMatchingClient.matchDriver(
+        new DriverMatchRequest(
+            request.riderName(),
+            request.pickupLocation(),
+            request.dropoffLocation()
+        )
+    );
+    // construction de la reponse de succes
+}
+
+public RideBookingResponse bookRideCircuitBreakerFallback(
+        RideBookingRequest request,
+        Throwable throwable
+) {
+    if (throwable instanceof CallNotPermittedException) {
+        // circuit ouvert
+    } else if (throwable instanceof FeignException) {
+        // echec aval mais circuit encore ferme
+    }
+}
+\end{lstlisting}
+
+\section{Implémentation technique}
+
+\subsection{Mock Driver Service}
+
+Le \textit{Mock Driver Service} reproduit plusieurs comportements d'un système externe réel :
+\begin{itemize}[leftmargin=1.2cm]
+    \item un mode de panne forcée à 100\% ;
+    \item un mode de lenteur simulant une réponse en 3 secondes ;
+    \item un taux d'échec intermittent en régime nominal, calibré à environ 33\%.
+\end{itemize}
+
+Le service s'appuie sur des variables atomiques pour piloter dynamiquement ces comportements. Cette approche permet de modifier l'état de la simulation sans redémarrer l'application.
+
+\textbf{Table des endpoints de contrôle}
+\begin{longtable}{p{3.8cm}p{2.2cm}p{8.2cm}}
+\toprule
+\textbf{Endpoint} & \textbf{Méthode} & \textbf{Description} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Endpoint} & \textbf{Méthode} & \textbf{Description} \\
+\midrule
+\endhead
+\url{/mock/driver/match} & POST & Effectue la simulation de matching chauffeur. \\
+\url{/mock/driver/control/failure?enabled=true|false} & POST & Active ou désactive l'échec forcé. \\
+\url{/mock/driver/control/slow?enabled=true|false} & POST & Active ou désactive la latence artificielle de 3 secondes. \\
+\url{/mock/driver/control/reset} & DELETE & Réinitialise l'état du service de test. \\
+\url{/mock/driver/control/state} & GET & Retourne l'état courant de la simulation. \\
+\bottomrule
+\end{longtable}
+
+\textbf{Extrait de code : logique de panne simulée}
+\begin{lstlisting}[language=Java]
+if (slowEnabled.get()) {
+    sleepForThreeSeconds();
+}
+
+if (failureEnabled.get()) {
+    throw new ResponseStatusException(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Forced driver service failure"
+    );
+}
+
+if (isIntermittentFailure(requestNumber)) {
+    throw new ResponseStatusException(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Built-in intermittent failure"
+    );
+}
+\end{lstlisting}
+
+\subsection{Booking Service}
+
+Le \textit{Booking Service} constitue le point d'entrée principal du système. Son API \texttt{POST /api/rides/book} reçoit les informations de réservation, délègue l'appel au client OpenFeign et transforme la réponse en statut métier exploitable par le client.
+
+L'implémentation a été séparée en deux niveaux :
+\begin{itemize}[leftmargin=1.2cm]
+    \item \textbf{RideBookingService} : applique le Bulkhead et gère les rejets de capacité ;
+    \item \textbf{DriverMatchingGateway} : applique le Circuit Breaker et gère les erreurs distantes.
+\end{itemize}
+
+Cette séparation est importante : elle évite qu'un fallback Bulkhead transforme les erreurs distantes en succès techniques, ce qui empêcherait le Circuit Breaker d'enregistrer correctement les échecs.
+
+\textbf{Client OpenFeign}
+\begin{lstlisting}[language=Java]
+@FeignClient(name = "driver-service", url = "${driver-service.url}")
+public interface DriverMatchingClient {
+
+    @PostMapping("/mock/driver/match")
+    DriverMatchResponse matchDriver(@RequestBody DriverMatchRequest request);
+}
+\end{lstlisting}
+
+\textbf{Endpoints d'observabilité}
+\begin{longtable}{p{4.8cm}p{2cm}p{7.4cm}}
+\toprule
+\textbf{Endpoint} & \textbf{Méthode} & \textbf{Information exposée} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Endpoint} & \textbf{Méthode} & \textbf{Information exposée} \\
+\midrule
+\endhead
+\url{/api/rides/resilience/circuit-breaker} & GET & État du circuit, taux d'échec, appels en mémoire, succès, échecs, appels non autorisés. \\
+\url{/api/rides/resilience/bulkhead} & GET & Nombre maximal d'appels simultanés et slots actuellement disponibles. \\
+\bottomrule
+\end{longtable}
+
+\section{Tests et résultats}
+
+\subsection{Test Bulkhead}
+
+\textbf{Scénario.} Le mode lent est activé sur le service chauffeur, puis huit requêtes concurrentes sont envoyées vers le service de réservation. Le Bulkhead étant configuré à cinq appels simultanés, seules cinq requêtes doivent entrer dans la zone critique.
+
+\textbf{Commande bash utilisée}
+\begin{lstlisting}[language=bash]
+curl -X POST "http://localhost:8081/mock/driver/control/slow?enabled=true"
+./test_resilience.sh
+\end{lstlisting}
+
+\textbf{Résultat attendu.}
+\begin{itemize}[leftmargin=1.2cm]
+    \item 5 requêtes acceptées par le service ;
+    \item 3 requêtes rejetées avec le statut \texttt{CAPACITY\_EXCEEDED}.
+\end{itemize}
+
+\textbf{Résultat observé.} Lors de l'exécution finale du script, trois réponses \texttt{CAPACITY\_EXCEEDED} ont bien été observées. Les cinq autres réponses ont été acceptées par le Bulkhead ; certaines ont retourné \texttt{BOOKED}, d'autres \texttt{BOOKING\_FAILED} à cause du taux d'échec intermittent du service mock. Le critère principal du Bulkhead, à savoir la limitation concurrente et le rejet explicite de trois appels, a donc été validé.
+
+\subsection{Test Circuit Breaker}
+
+\textbf{Scénario.} Le mode panne forcée est activé, dix requêtes de réservation sont envoyées, puis l'état du Circuit Breaker est consulté. Une onzième requête doit être rejetée instantanément. Après réactivation du service et attente de 15 secondes, trois appels de sonde doivent permettre le retour à l'état \texttt{CLOSED}.
+
+\textbf{Commande bash utilisée}
+\begin{lstlisting}[language=bash]
+curl -X POST "http://localhost:8081/mock/driver/control/failure?enabled=true"
+./test_resilience.sh
+\end{lstlisting}
+
+\textbf{Résultat attendu.}
+\begin{itemize}[leftmargin=1.2cm]
+    \item après 10 échecs, le circuit passe à \texttt{OPEN} ;
+    \item l'appel suivant retourne \texttt{DRIVER\_SERVICE\_UNAVAILABLE} ;
+    \item après 15 secondes, le circuit passe en \texttt{HALF\_OPEN} ;
+    \item si les 3 appels de test réussissent, le circuit revient à \texttt{CLOSED}.
+\end{itemize}
+
+\textbf{Résultat observé.} Le script d'intégration a confirmé le comportement attendu :
+\begin{itemize}[leftmargin=1.2cm]
+    \item les dix premiers appels ont produit le statut \texttt{BOOKING\_FAILED} ;
+    \item l'endpoint d'observabilité a indiqué l'état \texttt{OPEN} avec un taux d'échec de 100\% ;
+    \item l'appel suivant a été court-circuité avec \texttt{DRIVER\_SERVICE\_UNAVAILABLE} ;
+    \item après la période d'attente, trois appels de sonde ont réussi et le circuit est revenu à l'état \texttt{CLOSED}.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Comparaison synthétique des deux patterns}
+\begin{tabular}{p{3.2cm}p{5.4cm}p{5.4cm}}
+\toprule
+\textbf{Pattern} & \textbf{Problème adressé} & \textbf{Effet observé dans le projet} \\
+\midrule
+Bulkhead & Saturation par concurrence excessive & Limite les appels simultanés à 5 et rejette immédiatement les appels excédentaires. \\
+Circuit Breaker & Défaillances répétées d'une dépendance distante & Ouvre le circuit après 10 échecs, évite les appels inutiles et autorise une reprise progressive. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+Ce projet met en évidence la complémentarité des patterns \textit{Bulkhead} et \textit{Circuit Breaker} dans une architecture microservices. Le Bulkhead agit comme un mécanisme de confinement de charge : il protège les ressources internes du service contre la saturation. Le Circuit Breaker agit comme un mécanisme de protection vis-à-vis des dépendances externes : il évite l'amplification d'une panne distante et favorise une reprise maîtrisée.
+
+Sur le plan pédagogique, l'expérience est particulièrement significative car les deux patterns ont été observés sur un cas concret, instrumenté et testable. Le \textit{Mock Driver Service} permet d'injecter des défaillances contrôlées, tandis que le \textit{Booking Service} expose des métriques de résilience lisibles. L'ensemble fournit ainsi une base claire pour comprendre la résilience applicative dans un contexte de services distribués.
+
+\vfill
+\begin{center}
+\textit{Remarque : l'URL du dépôt GitHub pourra être ajoutée ultérieurement dans l'en-tête sans modifier le contenu technique du rapport.}
+\end{center}
+
+\clearpage
+\section*{Annexe : sortie de test}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{output.png}
+\caption{Capture d'écran de l'exécution du script \texttt{test\_resilience.sh} dans IntelliJ IDEA. La figure met en évidence l'ouverture du Circuit Breaker après dix échecs, la reprise après la phase \texttt{HALF\_OPEN}, ainsi que le rejet de trois requêtes par le Bulkhead avec le statut \texttt{CAPACITY\_EXCEEDED}.}
+\end{figure}
+
+\end{document}
