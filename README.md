@@ -18,30 +18,15 @@ Academic Spring Boot demo for Circuit Breaker and Bulkhead patterns with Resilie
 
 ## Run locally
 
-Use a Java 17+ JDK. On this machine, Java 26 is available, so you can run:
+Use a Java 17+ JDK.
 
 ```bash
-export JAVA_HOME=/usr/lib/jvm/java-26-openjdk
-export PATH="$JAVA_HOME/bin:$PATH"
-cd ./projects/ride-booking-resilience-demo
 mvn clean test
 ```
 
 Start the services in separate terminals:
 
-```bash
-cd ./projects/ride-booking-resilience-demo
-export JAVA_HOME=/usr/lib/jvm/java-26-openjdk
-export PATH="$JAVA_HOME/bin:$PATH"
-mvn -pl mock-driver-service spring-boot:run
-```
-
-```bash
-cd ./projects/ride-booking-resilience-demo
-export JAVA_HOME=/usr/lib/jvm/java-26-openjdk
-export PATH="$JAVA_HOME/bin:$PATH"
-mvn -pl booking-service spring-boot:run
-```
+Run `MockDriverServiceApplication` and `BookingServiceApplication` from IntelliJ, in that order.
 
 ## Main endpoints
 
@@ -88,14 +73,13 @@ curl -X POST http://localhost:8082/api/rides/book \
 Run the scripted checks after both services are up:
 
 ```bash
-cd ./projects/ride-booking-resilience-demo
 chmod +x test_resilience.sh
 ./test_resilience.sh
 ```
 
 ## IntelliJ setup
 
-1. Open `./projects/ride-booking-resilience-demo`
+1. Open the project root in IntelliJ
 2. Set Project SDK to Java 17 or newer
 3. Set the Maven importer and runner JDK to the same SDK
 4. Enable annotation processing
