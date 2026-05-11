@@ -1,0 +1,9 @@
+target/
+*.log
+.idea/
+*.iml
+*.aux
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
