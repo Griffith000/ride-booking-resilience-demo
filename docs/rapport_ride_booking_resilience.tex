@@ -56,6 +56,11 @@
 }
 
 \lstset{style=academicode}
+\hypersetup{
+  colorlinks=false,
+  linkcolor=black,
+  urlcolor=black
+}
 
 \pagestyle{fancy}
 \fancyhf{}
@@ -67,26 +72,31 @@
 \titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.6em}{}
 \titlespacing*{\section}{0pt}{0.8em}{0.35em}
 \titlespacing*{\subsection}{0pt}{0.6em}{0.25em}
+\newcommand{\githubrepo}{\url{https://github.com/Griffith000/ride-booking-resilience-demo}}
 
 \begin{document}
 
 \begin{titlepage}
+    \thispagestyle{empty}
     \centering
-    {\Large \textbf{Compte Rendu TP}}\\[0.4cm]
-    {\LARGE \textbf{Projet de Résilience Microservices}}\\[0.25cm]
-    {\large Ride Booking avec Spring Boot et Resilience4j}\\[0.9cm]
+    \vspace*{2.2cm}
+    {\Large\bfseries Compte Rendu TP\par}
+    \vspace{0.7cm}
+    {\LARGE\bfseries Projet de Résilience Microservices\par}
+    \vspace{0.35cm}
+    {\large Ride Booking avec Spring Boot, OpenFeign et Resilience4j\par}
 
-    \begin{tabular}{>{\bfseries}p{4.4cm}p{9.6cm}}
+    \vspace{2.2cm}
+
+    \begin{minipage}{0.82\textwidth}
+    \renewcommand{\arraystretch}{1.45}
+    \begin{tabular}{>{\bfseries}p{4.3cm}p{8.2cm}}
         Étudiant & Ghassen Latrach \\
         Classe & INGA2 Groupe 4 \\
-        Date & 11 mai 2026 \\
-        Dépôt GitHub & À compléter ultérieurement \\
+        Dépôt GitHub & \githubrepo \\
+        Module & Architecture logicielle et résilience des microservices \\
     \end{tabular}
-
-    \vfill
-
-    {\large Institut / Formation : INGA2}\\
-    {\large Module : Architecture logicielle et résilience des microservices}
+    \end{minipage}
 \end{titlepage}
 \pagenumbering{arabic}
 
@@ -444,11 +454,6 @@ Circuit Breaker & Défaillances répétées d'une dépendance distante & Ouvre l
 Ce projet met en évidence la complémentarité des patterns \textit{Bulkhead} et \textit{Circuit Breaker} dans une architecture microservices. Le Bulkhead agit comme un mécanisme de confinement de charge : il protège les ressources internes du service contre la saturation. Le Circuit Breaker agit comme un mécanisme de protection vis-à-vis des dépendances externes : il évite l'amplification d'une panne distante et favorise une reprise maîtrisée.
 
 Sur le plan pédagogique, l'expérience est particulièrement significative car les deux patterns ont été observés sur un cas concret, instrumenté et testable. Le \textit{Mock Driver Service} permet d'injecter des défaillances contrôlées, tandis que le \textit{Booking Service} expose des métriques de résilience lisibles. L'ensemble fournit ainsi une base claire pour comprendre la résilience applicative dans un contexte de services distribués.
-
-\vfill
-\begin{center}
-\textit{Remarque : l'URL du dépôt GitHub pourra être ajoutée ultérieurement dans l'en-tête sans modifier le contenu technique du rapport.}
-\end{center}
 
 \clearpage
 \section*{Annexe : sortie de test}
